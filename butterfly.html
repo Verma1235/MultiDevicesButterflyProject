@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <title>Flying Butterfly</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            overflow: hidden;
+        }
+
+        #butterfly {
+            position: fixed;
+            bottom: 50%;
+            left: 0px;
+            transition: 0.5s all;
+            /* animation: moveX 12s linear forwards,
+                randomY 3s ease-in-out infinite alternate,
+                rotateFly 2s ease-in-out infinite alternate; */
+            /* transform:translateX(96vw) rotate(90deg); */
+            /* animation:moveX 4s ease-in-out forwards; */
+
+        }
+
+        @keyframes moveX {
+            from {
+                left: -80px;
+            }
+
+            to {
+                left: 100vw;
+            }
+        }
+
+        /* fake random vertical movement */
+        @keyframes randomY {
+            0% {
+                transform: translateY(var(--randY)) rotate(var(--rot));
+            }
+
+            50% {
+                transform: translateY(-var(--randY)) rotate(var(--rot));
+            }
+
+
+            100% {
+                transform: translateY(var(--randY)) rotate(var(--rot));
+            }
+        }
+
+        /* slight rotation like real butterfly */
+        @keyframes rotateFly {
+            from {
+                rotate: -8deg;
+            }
+
+            to {
+                rotate: 8deg;
+            }
+        }
+
+        #wing {
+            animation: flap .18s infinite alternate;
+            width:200px;
+            height:auto;
+
+        }
+
+        @keyframes flap {
+            from {
+                transform: scale(1, .95) ;
+            }
+
+            to {
+                transform: scale(1.15, .9) ;
+            }
+        }
+        #start{
+            padding:5px;
+            border-radius: 5px;
+            margin:5px;
+
+        }
+    </style>
+</head>
+
+<body class="bg-gradient-to-br from-blue-200 to-pink-200 h-screen w-screen">
+
+    <button id="start" class="btn w-[100px] h-[35px] bg-[red]">Start</button>
+    <div id="devicedata">Device no: <span></span></div>
+    <!-- Butterfly -->
+    <div id="butterfly" class="text-5xl">
+          <img id="wing" src="butterfly.png" alt="🦋" >
+           
+          <!-- <img src="butterfly.png"> -->
+    </div>
+      <!-- <img src="butterfly.png"/> -->
+
+    <script src="/socket.io/socket.io.js"></script>
+    <script>
+        const butterfly = document.getElementById("butterfly");
+        const startBtn = document.getElementById("start");
+        const wing = document.getElementById("wing");
+        const devicedata = document.getElementById("devicedata");
+        const span = devicedata?.querySelector("span"); 
+
+        devicedata
+
+        startBtn.style.display = 'none';
+        butterfly.style.display = 'none';
+
+        function randomMove() {
+            let maxH = window.innerHeight - 100;
+
+            let randY = Math.random() * maxH*0.25;
+            let rot = Math.random()*10;
+
+
+            butterfly.style.setProperty('--randY', randY + 'px');
+            butterfly.style.setProperty('--rot', rot + 'deg');
+            butterfly.style.transition = `0.5s all`;
+        }
+
+
+
+        function startMove(time = 12) {
+            setInterval(randomMove, 1500);
+            let timeY = time * 0.25;
+            let rotate = time * 0.166;
+
+            butterfly.style.animation = ` moveX ${time}s linear forwards,
+        randomY ${timeY}s ease-in-out infinite alternate,
+        rotateFly ${rotate}s ease-in-out infinite alternate `;
+
+
+        }
+
+        // function startMove_RotateY() {
+        //     let maxH = window.innerHeight - 50;
+        //     let randY = Math.random() * maxH;
+        //     butterfly.style.transform = `translateY(${randY}px) rotate(${Math.random() * 180}deg)`;
+
+        // }
+
+        //   socket initialize
+        const socket = io("/B");
+
+
+        function nextSrc(myID, myPosition) {
+
+            socket.emit("nextTurn", { prev_id: myID, no: myPosition }, (ack) => {
+                if (ack) {
+                    butterfly.style.right = '-100px';
+                    startBtn.style.display = 'none';
+
+                }
+            })
+
+        }
+
+
+        class Butterfly {
+            constructor(id = null, position = 0, time = 12) {
+                this.turn = false;
+                this.socketId = id;
+                span.innerHTML=position;
+                this.position = position;
+                this.duration = time;
+                if (this.position == 1) {
+                    startBtn.style.display = 'block';
+                    butterfly.style.display = 'block';
+
+
+                }
+            }
+
+            move(Prev_Dev_NO = 0, current_no) {
+
+                if (Prev_Dev_NO == 0 && current_no == this.position) {
+                    butterfly.style.display = 'block';
+
+                    startMove(this.duration);
+                    this.turn = true;
+                    setTimeout(() => {
+                        nextSrc(this.socketId, this.position);
+                    }, this.duration);
+                } else if (current_no == this.position) {
+                    butterfly.style.display = 'block';
+
+                    startMove();
+                    this.turn = true;
+                    setTimeout(() => {
+                        nextSrc(this.socketId, this.position);
+                    }, this.duration);
+
+                } else {
+                    // document.write(`Abhi device  ${current_no} run kar raha hai`);
+
+                }
+
+            }
+
+        }
+        var B1;
+        socket.emit("newDevice", { data: null }, (ack) => {
+            if (ack.status == 'ok') {
+                // alert(`Connected successfully!! Your device no:${ack.myPosition}`);
+                B1 = new Butterfly(ack?.myId, ack?.myPosition, ack?.duration);
+                wing.src=ack?.path || "https://static.vecteezy.com/system/resources/previews/044/802/092/non_2x/blue-butterfly-emoji-isolated-on-white-beautiful-butterfly-realistic-icon-vector.jpg";
+                // alert(ack.path);
+            } else {
+                alert(`Connection error !! Your device no:${ack.msg}`);
+
+            }
+        });
+
+        socket.on("yourTurn", (data, calback) => {
+            B1.move(data.prev_turn, data.current_turn);
+        })
+
+
+        startBtn.addEventListener("click", () => {
+
+            startMove();
+            setTimeout(() => {
+                socket.emit("start", { id: B1.socketId, no: B1.position }, (ack) => {
+                    startBtn.style.display = 'none';
+                    butterfly.style.right = '-10px';
+
+
+                });
+                // nextSrc(this.socketId, this.position);
+            }, B1.duration);
+
+        })
+
+
+
+
+
+
+    </script>
+
+</body>
+
+</html>

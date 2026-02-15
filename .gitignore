@@ -1,0 +1,5 @@
+# dependeancies
+node_modules/
+
+# environmental var.
+.env
